@@ -42,6 +42,7 @@ htmlcov/
 # Environment variables & credentials
 .env
 .env.*
+!.env.example
 *.pem
 *.key
 *.crt
@@ -54,6 +55,8 @@ data/*
 !data/synthetic/
 data/synthetic/*
 !data/synthetic/.gitkeep
+!data/synthetic/*.csv
+!data/synthetic/*.json
 *.parquet
 *.feather
 *.h5

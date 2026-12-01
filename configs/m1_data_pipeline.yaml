@@ -1,0 +1,50 @@
+# Milestone M1 Data Ingestion, QA, Alignment, and Chain-Building Configuration
+
+pipeline:
+  start_date: "2019-01-01"
+  end_date: null
+  primary_schema: "ohlcv-1m"
+  deferred_schemas:
+    - "tbbo"
+    - "mbp-1"
+
+alignment:
+  target_timezone: "America/New_York"
+  decision_cutoff_time_et: "14:30:00"
+  bar_timestamp_semantics: "interval_start_inclusive"
+  bar_duration_seconds: 60
+  allow_synthetic_vwap: false
+  max_staleness_minutes: 60
+  cross_exchange_join: "inner"
+
+qa:
+  expected_bar_duration_seconds: 60
+  reject_incomplete_bars: true
+  retain_negative_prices: true
+  flag_nonpositive_prices: true
+  flag_duplicate_bars: true
+  extreme_return_jump_threshold: 0.50
+
+open_interest:
+  require_ts_available_le_decision: true
+  disallow_same_day_oi: true
+  fallback_availability_timezone: "America/New_York"
+  fallback_availability_time_local: "08:00:00"
+  fallback_day_offset: 1
+
+roll_policy:
+  use_definition_expiration_as_crosscheck_only: true
+  rank_roles:
+    - "M1"
+    - "M2"
+    - "M3"
+
+databento:
+  max_cost_usd: 0.0
+  allow_paid_downloads: false
+  dry_run_only: true
+
+storage:
+  raw_dir: "data/raw"
+  processed_dir: "data/processed"
+  synthetic_dir: "data/synthetic"

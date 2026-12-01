@@ -1,0 +1,169 @@
+# Authoritative instrument specifications and exchange-specific expiry/roll rules.
+# Note: Historical raw_symbol formats on IFEU.IMPACT prior to 2023 remain unverified
+# until live Databento `definition` metadata is queried. Keep symbol parsing configurable.
+
+instruments:
+  CL:
+    name: "Light Sweet Crude Oil (WTI)"
+    exchange: "NYMEX"
+    exchange_product_code: "CL"
+    databento_dataset: "GLBX.MDP3"
+    databento_parent: "CL.FUT"
+    symbol_formats:
+      - "cme_short"
+      - "cme_long"        # e.g., CLZ24 or CLZ4
+      - "cme_long"         # e.g., CLZ2024
+    historical_symbology_verified: false
+    physical_unit: "bbl"
+    contract_multiplier: 1000.0
+    bbl_per_unit: 1.0
+    currency: "USD"
+    tick_size: 0.01
+    tick_value_usd: 10.0
+    settlement_timezone: "America/New_York"
+    settlement_time_local: "14:30:00"
+    delivery_type: "physical"
+    rulebook_source: "CME/NYMEX Rulebook Chapter 200"
+    ltd_rule_code: "nymex_cl_ch200"
+    ltd_rule_description: "3rd business day prior to the 25th calendar day of the month preceding delivery (adjusted if 25th is non-BD)."
+    fnd_notice_rule_description: "Short Notice of Intention to Deliver due 15:00 CT on the 1st business day after LTD."
+    roll_buffer_bd: 3
+    roll_cutoff_timezone: "America/New_York"
+    roll_cutoff_time_local: "14:30:00"
+
+  HO:
+    name: "NY Harbor ULSD (Heating Oil)"
+    exchange: "NYMEX"
+    exchange_product_code: "HO"
+    databento_dataset: "GLBX.MDP3"
+    databento_parent: "HO.FUT"
+    symbol_formats:
+      - "cme_short"
+      - "cme_long"
+    historical_symbology_verified: false
+    physical_unit: "gal"
+    contract_multiplier: 42000.0
+    bbl_per_unit: 0.023809523809523808  # 1 / 42 bbl per gallon
+    currency: "USD"
+    tick_size: 0.0001
+    tick_value_usd: 4.20
+    settlement_timezone: "America/New_York"
+    settlement_time_local: "14:30:00"
+    delivery_type: "physical"
+    rulebook_source: "CME/NYMEX Rulebook Chapter 150"
+    ltd_rule_code: "nymex_refined_last_bd"
+    ltd_rule_description: "Last business day of the month preceding the delivery month."
+    fnd_notice_rule_description: "Physical NY Harbor delivery notices follow post-LTD clearing deadlines per Chapter 150."
+    roll_buffer_bd: 4
+    roll_cutoff_timezone: "America/New_York"
+    roll_cutoff_time_local: "14:30:00"
+
+  RB:
+    name: "RBOB Gasoline"
+    exchange: "NYMEX"
+    exchange_product_code: "RB"
+    databento_dataset: "GLBX.MDP3"
+    databento_parent: "RB.FUT"
+    symbol_formats:
+      - "cme_short"
+      - "cme_long"
+    historical_symbology_verified: false
+    physical_unit: "gal"
+    contract_multiplier: 42000.0
+    bbl_per_unit: 0.023809523809523808  # 1 / 42 bbl per gallon
+    currency: "USD"
+    tick_size: 0.0001
+    tick_value_usd: 4.20
+    settlement_timezone: "America/New_York"
+    settlement_time_local: "14:30:00"
+    delivery_type: "physical"
+    rulebook_source: "CME/NYMEX Rulebook Chapter 191"
+    ltd_rule_code: "nymex_refined_last_bd"
+    ltd_rule_description: "Last business day of the month preceding the delivery month."
+    fnd_notice_rule_description: "Physical NY Harbor delivery notices follow post-LTD clearing deadlines per Chapter 191."
+    roll_buffer_bd: 4
+    roll_cutoff_timezone: "America/New_York"
+    roll_cutoff_time_local: "14:30:00"
+
+  NG:
+    name: "Henry Hub Natural Gas"
+    exchange: "NYMEX"
+    exchange_product_code: "NG"
+    databento_dataset: "GLBX.MDP3"
+    databento_parent: "NG.FUT"
+    symbol_formats:
+      - "cme_short"
+      - "cme_long"
+    historical_symbology_verified: false
+    physical_unit: "MMBtu"
+    contract_multiplier: 10000.0
+    bbl_per_unit: null
+    currency: "USD"
+    tick_size: 0.001
+    tick_value_usd: 10.0
+    settlement_timezone: "America/New_York"
+    settlement_time_local: "14:30:00"
+    delivery_type: "physical"
+    rulebook_source: "CME/NYMEX Rulebook Chapter 220 (Rule 220102.F)"
+    ltd_rule_code: "nymex_ng_ch220"
+    ltd_rule_description: "3rd business day prior to the 1st calendar day of the delivery month (moves earlier on holidays)."
+    fnd_notice_rule_description: "Notice of Intention to Deliver/Accept due 15:00 CT on the 1st business day after LTD."
+    roll_buffer_bd: 3
+    roll_cutoff_timezone: "America/New_York"
+    roll_cutoff_time_local: "14:30:00"
+
+  BRN:
+    name: "ICE Brent Crude Futures"
+    exchange: "IFEU"
+    exchange_product_code: "B"       # Official ICE Futures Europe product code; Databento IFEU.IMPACT uses BRN. Distinct from CME NYMEX BZ.
+    databento_dataset: "IFEU.IMPACT"
+    databento_parent: "BRN.FUT"
+    symbol_formats:
+      - "ice_fm"           # e.g., BRN FMF0027!
+      - "cme_short"        # configurable fallback for normalized/short forms e.g. BRNZ24 / BZ24
+      - "cme_long"         # e.g., BRNF2027
+    historical_symbology_verified: false
+    physical_unit: "bbl"
+    contract_multiplier: 1000.0
+    bbl_per_unit: 1.0
+    currency: "USD"
+    tick_size: 0.01
+    tick_value_usd: 10.0
+    settlement_timezone: "Europe/London"
+    settlement_time_local: "19:30:00"
+    delivery_type: "efp_cash_option"
+    rulebook_source: "ICE Futures Europe Brent Crude Futures Contract Specification"
+    ltd_rule_code: "ice_brent_2nd_prev_month"
+    ltd_rule_description: "Last business day of the 2nd month preceding the contract month (moves 1 BD earlier if falling on BD before Christmas or New Year's Day)."
+    fnd_notice_rule_description: "No physical warehouse FND; deliverable via EFP with cash-settlement option against ICE Brent Index."
+    roll_buffer_bd: 2
+    roll_cutoff_timezone: "America/New_York"
+    roll_cutoff_time_local: "14:30:00"
+
+  G:
+    name: "ICE Low Sulphur Gasoil Futures"
+    exchange: "IFEU"
+    exchange_product_code: "G"
+    databento_dataset: "IFEU.IMPACT"
+    databento_parent: "G.FUT"
+    symbol_formats:
+      - "ice_fm"           # e.g., G FMJ0025!
+      - "cme_short"
+      - "cme_long"
+    historical_symbology_verified: false
+    physical_unit: "MT"
+    contract_multiplier: 100.0
+    bbl_per_unit: 7.45     # Reference density conversion (~7.45 bbl/MT; physical density varies slightly)
+    currency: "USD"
+    tick_size: 0.25
+    tick_value_usd: 25.0
+    settlement_timezone: "Europe/London"
+    settlement_time_local: "16:30:00"
+    delivery_type: "physical"
+    rulebook_source: "ICE Futures Europe Low Sulphur Gasoil Futures Contract Specification"
+    ltd_rule_code: "ice_gasoil_14th"
+    ltd_rule_description: "12:00 London time, 2 business days prior to the 14th calendar day of the delivery month."
+    fnd_notice_rule_description: "ARA physical barge delivery (16th to last calendar day of delivery month); active ICE position management in final month."
+    roll_buffer_bd: 4
+    roll_cutoff_timezone: "Europe/London"
+    roll_cutoff_time_local: "12:00:00"

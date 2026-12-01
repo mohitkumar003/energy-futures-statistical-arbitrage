@@ -1,0 +1,25 @@
+# Configurable authoritative exchange session schedules.
+# Note: Historical holidays and early-close schedules for 2019-present energy
+# futures remain flagged as unverified until cross-checked against observed
+# Databento bar timestamps. Keep all overrides explicit and auditable here.
+
+calendars:
+  NYMEX:
+    exchange: "NYMEX"
+    timezone: "America/New_York"
+    regular_open_local: "18:00:00"   # Prior calendar day Globex open (18:00 ET)
+    regular_close_local: "17:00:00"  # Daily Globex close (17:00 ET); settlement marker 14:30 ET
+    holidays: []
+    early_closes: {}
+    historical_coverage_verified: false
+    coverage_notes: "Baseline NYMEX Globex session template; populate verified CME energy holidays and early-close dates from authoritative CME holiday schedules before production ingestion."
+
+  IFEU:
+    exchange: "IFEU"
+    timezone: "Europe/London"
+    regular_open_local: "01:00:00"   # ICE Futures Europe commodities open
+    regular_close_local: "23:00:00"  # ICE Futures Europe close (Brent marker 19:30 LDN / Gasoil 16:30 LDN)
+    holidays: []
+    early_closes: {}
+    historical_coverage_verified: false
+    coverage_notes: "Baseline ICE Futures Europe Commodities session template; populate verified ICE holidays and special closures before production ingestion."

@@ -1,0 +1,7 @@
+ts_ref,ts_available_utc,availability_source,canonical_symbol,raw_symbol,instrument_id,open_interest,scenario_note
+2025-03-07,2025-03-10T11:30:00Z,exchange_timestamp,CL,CLJ25,2001,285000,prior_session_oi_published_before_1430_et_cutoff
+2025-03-07,2025-03-10T11:30:00Z,exchange_timestamp,CL,CLK25,2002,310000,deferred_month_higher_oi_available_before_cutoff
+2025-03-07,2025-03-10T19:00:00Z,exchange_timestamp,BRN,BRN FMJ0025!,3001,195000,prior_ref_date_but_published_after_1430_et_must_exclude
+2025-03-06,2025-03-07T11:30:00Z,exchange_timestamp,BRN,BRN FMJ0025!,3001,205000,earlier_valid_brent_oi_for_2025_03_10_decision
+2025-03-10,2025-03-10T18:00:00Z,exchange_timestamp,CL,CLJ25,2001,270000,same_day_oi_even_if_before_1430_et_must_exclude
+2025-03-07,2025-03-10T12:00:00Z,conservative_fallback,G,G FMJ0025!,4001,142000,fallback_0800_et_next_bd_equals_1200_utc_in_edt
