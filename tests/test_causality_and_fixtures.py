@@ -14,10 +14,9 @@ from energy_stat_arb.data.schemas import OPEN_INTEREST_POLARS_SCHEMA, validate_p
 ET = ZoneInfo("America/New_York")
 
 
-def test_deferred_m1_modules_not_prematurely_added(repo_root: Path) -> None:
+def test_commercial_vendor_client_remains_deferred(repo_root: Path) -> None:
     data_dir = repo_root / "src" / "energy_stat_arb" / "data"
-    for deferred in ("roll_rules.py", "chain_builder.py", "databento_client.py"):
-        assert not (data_dir / deferred).exists(), f"{deferred} must remain deferred"
+    assert not (data_dir / "databento_client.py").exists(), "databento_client.py stays deferred"
 
 
 def test_synthetic_bars_encode_completed_vs_incomplete_and_post_cutoff_boundaries(

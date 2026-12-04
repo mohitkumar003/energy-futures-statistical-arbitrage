@@ -1,4 +1,4 @@
-"""Synthetic Engle-Granger two-step cointegration and unit-root analysis (NumPy-native)."""
+"""Engle-Granger two-step cointegration, ADF unit-root tests, and OU half-life diagnostics."""
 
 from __future__ import annotations
 
@@ -12,33 +12,62 @@ from numpy.typing import NDArray
 
 FloatArray = NDArray[np.float64]
 TestKind = Literal["univariate_adf", "engle_granger_coint"]
+DeterministicTrend = Literal["n", "c", "ct"]
 
-# MacKinnon (2010) response-surface critical value parameters (constant, no trend):
-# CV(T) = beta_inf + beta_1 / T + beta_2 / T^2
-_MACKINNON_N2_CONSTANT: dict[str, tuple[float, float, float]] = {
-    "1%": (-3.9001, -10.534, -30.03),
-    "5%": (-3.3377, -5.967, 0.0),
-    "10%": (-3.0462, -4.069, -5.73),
+# MacKinnon (2010, Working Paper 1227) 4-term response-surface coefficients:
+# CV(T) = beta_inf + beta_1 / T + beta_2 / T^2 + beta_3 / T^3
+_MACKINNON_2010_SURFACE: dict[
+    tuple[TestKind, DeterministicTrend],
+    dict[str, tuple[float, float, float, float]],
+] = {
+    ("univariate_adf", "n"): {
+        "1%": (-2.56574, -2.2358, -3.627, 0.0),
+        "5%": (-1.94100, -0.2686, -3.365, 31.223),
+        "10%": (-1.61682, 0.2656, -2.714, 25.364),
+    },
+    ("univariate_adf", "c"): {
+        "1%": (-3.43035, -6.5393, -16.786, -79.433),
+        "5%": (-2.86154, -2.8903, -4.234, -40.040),
+        "10%": (-2.56677, -1.5384, -2.809, 0.0),
+    },
+    ("univariate_adf", "ct"): {
+        "1%": (-3.95877, -9.0531, -28.428, -134.155),
+        "5%": (-3.41049, -4.3904, -9.036, -45.374),
+        "10%": (-3.12705, -2.5856, -3.925, -22.380),
+    },
+    ("engle_granger_coint", "c"): {
+        "1%": (-3.89644, -10.9519, -33.527, 0.0),
+        "5%": (-3.33613, -6.1101, -6.823, 0.0),
+        "10%": (-3.04445, -4.2412, -2.720, 0.0),
+    },
+    ("engle_granger_coint", "ct"): {
+        "1%": (-4.32762, -15.4387, -35.679, 0.0),
+        "5%": (-3.78057, -9.5106, -12.074, 0.0),
+        "10%": (-3.49631, -7.0815, -7.538, 21.892),
+    },
 }
 
-# MacKinnon (2010) asymptotic critical values for univariate ADF (N=1, constant, no trend)
-_MACKINNON_N1_ASYMPTOTIC: dict[str, float] = {
-    "1%": -3.4335,
-    "5%": -2.8620,
-    "10%": -2.5670,
-}
 
-
-def mackinnon_critical_values(n_obs: int, *, test_kind: TestKind) -> dict[str, float]:
-    """Return critical values for univariate ADF (N=1) or Engle-Granger (N=2, constant)."""
+def mackinnon_critical_values(
+    n_obs: int,
+    *,
+    test_kind: TestKind,
+    trend: DeterministicTrend = "c",
+) -> dict[str, float]:
+    """Return finite-sample MacKinnon (2010) critical values for N=1 ADF or N=2 EG tests."""
     if n_obs <= 10:
         raise ValueError(f"Sample size n_obs={n_obs} is too small for critical value lookup.")
-    if test_kind == "univariate_adf":
-        return dict(_MACKINNON_N1_ASYMPTOTIC)
-    t_float = float(n_obs)
+    key = (test_kind, trend)
+    if key not in _MACKINNON_2010_SURFACE:
+        raise ValueError(
+            f"Unsupported MacKinnon (2010) critical value specification: {test_kind!r}, {trend!r}"
+        )
+    inv_t = 1.0 / float(n_obs)
+    inv_t2 = inv_t * inv_t
+    inv_t3 = inv_t2 * inv_t
     return {
-        level: b_inf + (b1 / t_float) + (b2 / (t_float * t_float))
-        for level, (b_inf, b1, b2) in _MACKINNON_N2_CONSTANT.items()
+        level: b_inf + (b1 * inv_t) + (b2 * inv_t2) + (b3 * inv_t3)
+        for level, (b_inf, b1, b2, b3) in _MACKINNON_2010_SURFACE[key].items()
     }
 
 
@@ -47,6 +76,7 @@ class ADFResult:
     """Result from an Augmented Dickey-Fuller unit-root or cointegration residual test."""
 
     test_kind: TestKind
+    trend: DeterministicTrend
     t_stat: float
     lag_order: int
     n_obs: int
@@ -55,6 +85,16 @@ class ADFResult:
     is_stationary_1pct: bool
     is_stationary_5pct: bool
     is_stationary_10pct: bool
+
+
+@dataclass(frozen=True, slots=True)
+class OUHalfLifeResult:
+    """Discrete AR(1) -> continuous Ornstein-Uhlenbeck half-life estimate."""
+
+    phi: float
+    kappa: float | None
+    half_life_steps: float | None
+    is_meaningful: bool
 
 
 @dataclass(frozen=True, slots=True)
@@ -76,18 +116,73 @@ class EngleGrangerResult:
     is_cointegrated_5pct: bool
     is_cointegrated_1pct: bool
     ou_ar1_phi: float
+    ou_kappa_per_step: float | None
     ou_half_life_steps: float | None
     residual_mean: float
     residual_std: float
     residuals: FloatArray
 
 
-def _ols_fit(design_x: FloatArray, target_y: FloatArray) -> tuple[FloatArray, FloatArray, float]:
-    """Solve OLS beta = (X'X)^-1 X'y stably via least squares."""
-    coeffs, _, _, _ = np.linalg.lstsq(design_x, target_y, rcond=None)
+def _ols_svd(
+    design_x: FloatArray,
+    target_y: FloatArray,
+) -> tuple[FloatArray, FloatArray, float, FloatArray]:
+    """Solve OLS via thin SVD and return (coeffs, residuals, rss, diag((X'X)^-1)).
+
+    Avoids squaring the design-matrix condition number from forming (X'X)^-1 explicitly.
+    """
+    u_mat, singular_vals, vt_mat = np.linalg.svd(design_x, full_matrices=False)
+    if singular_vals.size == 0 or singular_vals[0] <= 0.0:
+        raise ValueError("Degenerate zero design matrix in OLS regression.")
+    rcond_tol = max(design_x.shape) * float(np.finfo(np.float64).eps) * float(singular_vals[0])
+    inv_s = np.where(singular_vals > rcond_tol, 1.0 / singular_vals, 0.0)
+    coeffs = vt_mat.T @ (inv_s * (u_mat.T @ target_y))
     residuals = target_y - (design_x @ coeffs)
     rss = float(np.dot(residuals, residuals))
-    return coeffs, residuals, rss
+    scaled_v = vt_mat * inv_s[:, np.newaxis]
+    cov_diag = np.sum(scaled_v * scaled_v, axis=0)
+    return coeffs, residuals, rss, cov_diag
+
+
+def estimate_ou_half_life(
+    spread: FloatArray,
+    *,
+    dt: float = 1.0,
+    is_stationary: bool = True,
+) -> OUHalfLifeResult:
+    """Estimate Ornstein-Uhlenbeck mean-reversion speed and half-life from AR(1) fit.
+
+    Continuous OU: ``du_t = -kappa * (u_t - mu) * dt + sigma * dW_t``.
+    Exact discrete sampling at step ``dt`` gives ``u_t = c + phi * u_{t-1} + eta_t``
+    where ``phi = exp(-kappa * dt)``. For ``0 < phi < 1``:
+    ``kappa = -ln(phi) / dt > 0`` and ``t_{1/2} = +ln(2) / kappa = -dt * ln(2) / ln(phi) > 0``.
+    If stationarity is rejected or ``phi`` lies outside ``(0, 1)``, half-life is undefined.
+    """
+    if dt <= 0.0:
+        raise ValueError(f"dt must be positive, got {dt}.")
+    arr = np.asarray(spread, dtype=np.float64)
+    if arr.ndim != 1 or arr.size < 3:
+        raise ValueError("spread must be 1-D with at least 3 observations.")
+    u_curr = arr[1:]
+    u_prev = arr[:-1]
+    ar_design = np.column_stack([np.ones(u_prev.size, dtype=np.float64), u_prev])
+    ar_coeffs, _, _, _ = _ols_svd(ar_design, u_curr)
+    phi = float(ar_coeffs[1])
+    if (not is_stationary) or (not (0.0 < phi < 1.0)):
+        return OUHalfLifeResult(
+            phi=phi,
+            kappa=None,
+            half_life_steps=None,
+            is_meaningful=False,
+        )
+    kappa = -math.log(phi) / dt
+    half_life = math.log(2.0) / kappa
+    return OUHalfLifeResult(
+        phi=phi,
+        kappa=kappa,
+        half_life_steps=half_life,
+        is_meaningful=True,
+    )
 
 
 def adfuller_test(
@@ -95,7 +190,9 @@ def adfuller_test(
     *,
     max_lags: int | None = None,
     test_kind: TestKind = "univariate_adf",
-    include_constant: bool = True,
+    trend: DeterministicTrend = "c",
+    include_constant: bool | None = None,
+    cv_trend: DeterministicTrend | None = None,
 ) -> ADFResult:
     """Run Augmented Dickey-Fuller regression with BIC lag selection on a common sample."""
     arr = np.asarray(series, dtype=np.float64)
@@ -106,13 +203,15 @@ def adfuller_test(
     if float(np.std(arr)) == 0.0:
         raise ValueError("Constant series cannot be tested for a unit root.")
 
+    eff_trend: DeterministicTrend = (
+        ("c" if include_constant else "n") if include_constant is not None else trend
+    )
+    eff_cv_trend: DeterministicTrend = cv_trend if cv_trend is not None else eff_trend
+
     n_total = arr.size
     diff = np.diff(arr)
-    k_max = (
-        int(min(12, max(1, round(12.0 * (n_total / 100.0) ** 0.25))))
-        if max_lags is None
-        else max_lags
-    )
+    schwert_lags = max(1, int(12.0 * (n_total / 100.0) ** 0.25))
+    k_max = min(schwert_lags, n_total - 16) if max_lags is None else max_lags
     if k_max < 0 or (n_total - 1 - k_max) < 15:
         raise ValueError(f"Invalid max_lags={k_max} for series length {n_total}.")
 
@@ -121,28 +220,31 @@ def adfuller_test(
     y_dep = diff[start_idx:]
     n_eff = y_dep.size
     y_lag1 = arr[start_idx : n_total - 1]
+    time_idx = np.arange(1, n_eff + 1, dtype=np.float64)
 
     best_bic = math.inf
     best_lag = 0
     best_t_stat = 0.0
     best_gamma = 0.0
+    found_valid = False
 
     for k in range(k_max + 1):
         cols: list[FloatArray] = [y_lag1]
-        if include_constant:
+        if eff_trend in ("c", "ct"):
             cols.append(np.ones(n_eff, dtype=np.float64))
+        if eff_trend == "ct":
+            cols.append(time_idx)
         for j in range(1, k + 1):
             cols.append(diff[start_idx - j : diff.size - j])
         design = np.column_stack(cols)
         n_params = design.shape[1]
-        coeffs, resid, rss = _ols_fit(design, y_dep)
         dof = n_eff - n_params
         if dof <= 2:
             continue
+        coeffs, _, rss, cov_diag = _ols_svd(design, y_dep)
         sigma2 = max(rss / dof, 1e-18)
         bic = n_eff * math.log(max(rss / n_eff, 1e-18)) + n_params * math.log(n_eff)
-        xtx_inv = np.linalg.pinv(design.T @ design)
-        se_gamma = math.sqrt(max(float(xtx_inv[0, 0]) * sigma2, 1e-18))
+        se_gamma = math.sqrt(max(float(cov_diag[0]) * sigma2, 1e-18))
         gamma = float(coeffs[0])
         t_stat = gamma / se_gamma
         if bic < best_bic:
@@ -150,10 +252,15 @@ def adfuller_test(
             best_lag = k
             best_t_stat = t_stat
             best_gamma = gamma
+            found_valid = True
 
-    crit = mackinnon_critical_values(n_eff, test_kind=test_kind)
+    if not found_valid:
+        raise ValueError(f"No valid lag order with dof > 2 for max_lags={k_max}, n_obs={n_total}.")
+
+    crit = mackinnon_critical_values(n_eff, test_kind=test_kind, trend=eff_cv_trend)
     return ADFResult(
         test_kind=test_kind,
+        trend=eff_trend,
         t_stat=best_t_stat,
         lag_order=best_lag,
         n_obs=n_eff,
@@ -170,6 +277,8 @@ def engle_granger_test(
     x_series: FloatArray,
     *,
     max_lags: int | None = None,
+    level_trend: DeterministicTrend = "c",
+    coint_trend: Literal["c", "ct"] = "c",
 ) -> EngleGrangerResult:
     """Run two-step Engle-Granger cointegration test with MacKinnon (2010) N=2 critical values."""
     y = np.asarray(y_series, dtype=np.float64)
@@ -179,10 +288,14 @@ def engle_granger_test(
     if y.size < 40:
         raise ValueError("At least 40 observations are required for Engle-Granger testing.")
 
-    y_lvl_adf = adfuller_test(y, max_lags=max_lags, test_kind="univariate_adf")
-    x_lvl_adf = adfuller_test(x, max_lags=max_lags, test_kind="univariate_adf")
-    y_diff_adf = adfuller_test(np.diff(y), max_lags=max_lags, test_kind="univariate_adf")
-    x_diff_adf = adfuller_test(np.diff(x), max_lags=max_lags, test_kind="univariate_adf")
+    y_lvl_adf = adfuller_test(y, max_lags=max_lags, test_kind="univariate_adf", trend=level_trend)
+    x_lvl_adf = adfuller_test(x, max_lags=max_lags, test_kind="univariate_adf", trend=level_trend)
+    y_diff_adf = adfuller_test(
+        np.diff(y), max_lags=max_lags, test_kind="univariate_adf", trend="c"
+    )
+    x_diff_adf = adfuller_test(
+        np.diff(x), max_lags=max_lags, test_kind="univariate_adf", trend="c"
+    )
 
     both_i1 = (
         (not y_lvl_adf.is_stationary_5pct)
@@ -191,9 +304,12 @@ def engle_granger_test(
         and x_diff_adf.is_stationary_5pct
     )
 
-    # Step 1: OLS y_t = alpha + beta * x_t + u_t
-    design = np.column_stack([np.ones(y.size, dtype=np.float64), x])
-    coeffs, residuals, rss = _ols_fit(design, y)
+    # Step 1: OLS y_t = alpha + beta * x_t (+ trend) + u_t
+    step1_cols: list[FloatArray] = [np.ones(y.size, dtype=np.float64), x]
+    if coint_trend == "ct":
+        step1_cols.append(np.arange(1, y.size + 1, dtype=np.float64))
+    design = np.column_stack(step1_cols)
+    coeffs, residuals, rss, _ = _ols_svd(design, y)
     alpha = float(coeffs[0])
     beta = float(coeffs[1])
     tss = float(np.sum((y - float(np.mean(y))) ** 2))
@@ -202,21 +318,20 @@ def engle_granger_test(
     lvl_corr = float(np.corrcoef(x, y)[0, 1])
     ret_corr = float(np.corrcoef(np.diff(x), np.diff(y))[0, 1])
 
-    # Step 2: ADF on OLS residuals (no intercept since OLS residual has mean 0; N=2 MacKinnon CVs)
+    # Step 2: ADF without intercept on OLS residuals, evaluated against N=2 MacKinnon CVs
     resid_adf = adfuller_test(
         residuals,
         max_lags=max_lags,
         test_kind="engle_granger_coint",
-        include_constant=False,
+        trend="n",
+        cv_trend=coint_trend,
     )
 
-    # AR(1) / OU half-life diagnostics on residual u_t = a + phi * u_{t-1} + eps_t
-    u_curr = residuals[1:]
-    u_prev = residuals[:-1]
-    ar_design = np.column_stack([np.ones(u_prev.size, dtype=np.float64), u_prev])
-    ar_coeffs, _, _ = _ols_fit(ar_design, u_curr)
-    phi = float(ar_coeffs[1])
-    half_life = (-math.log(2.0) / math.log(phi)) if 0.0 < phi < 1.0 else None
+    is_coint_5 = both_i1 and resid_adf.is_stationary_5pct
+    is_coint_1 = both_i1 and resid_adf.is_stationary_1pct
+
+    # Only report half-life when residual stationarity/cointegration holds
+    ou_res = estimate_ou_half_life(residuals, is_stationary=is_coint_5)
 
     return EngleGrangerResult(
         n_obs=int(y.size),
@@ -231,10 +346,11 @@ def engle_granger_test(
         x_diff_adf=x_diff_adf,
         residual_coint_adf=resid_adf,
         both_i1_5pct=both_i1,
-        is_cointegrated_5pct=both_i1 and resid_adf.is_stationary_5pct,
-        is_cointegrated_1pct=both_i1 and resid_adf.is_stationary_1pct,
-        ou_ar1_phi=phi,
-        ou_half_life_steps=half_life,
+        is_cointegrated_5pct=is_coint_5,
+        is_cointegrated_1pct=is_coint_1,
+        ou_ar1_phi=ou_res.phi,
+        ou_kappa_per_step=ou_res.kappa,
+        ou_half_life_steps=ou_res.half_life_steps,
         residual_mean=float(np.mean(residuals)),
         residual_std=float(np.std(residuals, ddof=1)),
         residuals=residuals,

@@ -123,3 +123,95 @@ def test_qa_and_aligner_empty_input_handled_cleanly(
     assert report.total_rows == 0
     aligned = align_completed_bars_to_cutoff(qa_df, instruments_config, pipeline_config.alignment)
     assert aligned.is_empty()
+
+
+def test_aligner_respects_holidays_early_closes_and_overnight_globex_volume(
+    instruments_config: Any,
+    pipeline_config: Any,
+    synthetic_calendars: Any,
+) -> None:
+    # Build bars across:
+    # 1) 2024-11-28 23:00 UTC (18:00 ET Globex open) -> belongs to 2024-11-29 trade date
+    # 2) 2024-11-29 18:44 UTC (13:44->13:45 ET NYMEX early close) + 19:29 UTC (14:29->14:30 IFEU)
+    # 3) 2025-01-01 (NYMEX & IFEU holiday) -> must be excluded
+    rows = [
+        (
+            datetime(2024, 11, 28, 23, 0, tzinfo=UTC),
+            datetime(2024, 11, 28, 23, 1, tzinfo=UTC),
+            2003,
+            "CLZ24",
+            "CL",
+            "GLBX.MDP3",
+            70.0,
+            150,
+        ),
+        (
+            datetime(2024, 11, 29, 18, 44, tzinfo=UTC),
+            datetime(2024, 11, 29, 18, 45, tzinfo=UTC),
+            2003,
+            "CLZ24",
+            "CL",
+            "GLBX.MDP3",
+            70.4,
+            200,
+        ),
+        (
+            datetime(2024, 11, 29, 19, 29, tzinfo=UTC),
+            datetime(2024, 11, 29, 19, 30, tzinfo=UTC),
+            3002,
+            "BRN FMZ0024!",
+            "BRN",
+            "IFEU.IMPACT",
+            73.8,
+            220,
+        ),
+        (
+            datetime(2025, 1, 1, 19, 29, tzinfo=UTC),
+            datetime(2025, 1, 1, 19, 30, tzinfo=UTC),
+            2003,
+            "CLF25",
+            "CL",
+            "GLBX.MDP3",
+            71.0,
+            100,
+        ),
+    ]
+    raw_df = pl.DataFrame(
+        {
+            "ts_event": [r[0] for r in rows],
+            "bar_start_utc": [r[0] for r in rows],
+            "bar_end_utc": [r[1] for r in rows],
+            "instrument_id": [r[2] for r in rows],
+            "raw_symbol": [r[3] for r in rows],
+            "canonical_symbol": [r[4] for r in rows],
+            "dataset": [r[5] for r in rows],
+            "open": [r[6] for r in rows],
+            "high": [r[6] + 0.1 for r in rows],
+            "low": [r[6] - 0.1 for r in rows],
+            "close": [r[6] for r in rows],
+            "volume": [r[7] for r in rows],
+        },
+        schema=RAW_OHLCV_1M_POLARS_SCHEMA,
+    )
+    qa_df, _ = run_ohlcv_qa(raw_df, pipeline_config.qa)
+    aligned = align_completed_bars_to_cutoff(
+        qa_df,
+        instruments_config,
+        pipeline_config.alignment,
+        calendars=synthetic_calendars,
+    )
+    # Holiday 2025-01-01 excluded
+    assert aligned.filter(pl.col("session_date_et") == date(2025, 1, 1)).is_empty()
+
+    # CL 2024-11-29 uses early close 13:45 ET and includes overnight Globex 150 + 200 = 350 volume
+    cl_early = aligned.filter(
+        (pl.col("session_date_et") == date(2024, 11, 29)) & (pl.col("canonical_symbol") == "CL")
+    )
+    assert cl_early.height == 1
+    assert cl_early["session_cum_volume_to_cutoff"][0] == 350
+
+    # Non-simultaneous cutoff day (CL at 13:45 ET vs BRN at 14:30 ET) excluded when strict=True
+    strict_common = filter_common_exchange_sessions(
+        aligned, ["CL", "BRN"], require_simultaneous_cutoff=True
+    )
+    assert strict_common.filter(pl.col("session_date_et") == date(2024, 11, 29)).is_empty()

@@ -10,8 +10,7 @@ instruments:
     databento_dataset: "GLBX.MDP3"
     databento_parent: "CL.FUT"
     symbol_formats:
-      - "cme_short"
-      - "cme_long"        # e.g., CLZ24 or CLZ4
+      - "cme_short"        # e.g., CLZ24 or CLZ4
       - "cme_long"         # e.g., CLZ2024
     historical_symbology_verified: false
     physical_unit: "bbl"

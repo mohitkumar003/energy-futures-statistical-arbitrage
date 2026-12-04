@@ -7,7 +7,7 @@
     .tick { font: 400 10px monospace; fill: #6b7280; }
   </style>
   <text x="72.0" y="28" class="title">Synthetic Cointegrated Pair (True beta = 1.35, phi = 0.85)</text>
-  <text x="72.0" y="47" class="sub">OLS beta=1.351 | EG t=-5.821 (5% CV=-3.350) -&gt; Cointegrated</text>
+  <text x="72.0" y="47" class="sub">OLS beta=1.351 | EG t=-5.769 (5% CV=-3.349) -&gt; Cointegrated</text>
   <rect x="72.0" y="68.0" width="813.0" height="200.0" fill="#f9fafb" stroke="#d1d5db"/>
   <text x="80.0" y="84.0" class="lbl">Series Y_t (blue) vs. OLS Fitted Hedge alpha + beta*X_t (amber)</text>
   <text x="12" y="80.0" class="tick">124.1</text>

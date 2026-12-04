@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import json
-from dataclasses import asdict
+import logging
 from pathlib import Path
 
 from energy_stat_arb.econometrics.cointegration import (
@@ -35,6 +35,9 @@ def _summarize(name: str, res: EngleGrangerResult) -> dict[str, object]:
         "is_cointegrated_5pct": res.is_cointegrated_5pct,
         "is_cointegrated_1pct": res.is_cointegrated_1pct,
         "ou_ar1_phi": round(res.ou_ar1_phi, 4),
+        "ou_kappa_per_step": (
+            round(res.ou_kappa_per_step, 4) if res.ou_kappa_per_step is not None else None
+        ),
         "ou_half_life_steps": (
             round(res.ou_half_life_steps, 2) if res.ou_half_life_steps is not None else None
         ),
@@ -86,10 +89,11 @@ def main() -> None:
     ]
     out_json = repo_root / "docs" / "synthetic_cointegration_summary.json"
     out_json.parent.mkdir(parents=True, exist_ok=True)
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s | %(levelname)s | %(message)s")
+    logger = logging.getLogger(__name__)
     out_json.write_text(json.dumps(summary, indent=2), encoding="utf-8")
-
+    logger.info("Wrote synthetic cointegration summary to %s", out_json)
     print(json.dumps(summary, indent=2))
-    _ = asdict  # keep import explicit if expanded later
 
 
 if __name__ == "__main__":

@@ -1,0 +1,67 @@
+{
+  "data_source": "FRED / EIA Daily Physical Spot Benchmarks (Public Data, Non-Futures)",
+  "start_date": "2018-01-02",
+  "end_date": "2026-12-01",
+  "n_aligned_days": 2190,
+  "engle_granger_brent_wti": {
+    "alpha": 0.4973,
+    "beta_hedge_ratio": 1.0667,
+    "level_correlation": 0.9809,
+    "return_correlation": 0.6012,
+    "residual_eg_adf_t": -6.1941,
+    "eg_crit_5pct": -3.339,
+    "is_cointegrated_5pct": true,
+    "ou_half_life_days": 3.57
+  },
+  "engle_granger_ho_wti": {
+    "alpha": -24.0814,
+    "beta_hedge_ratio": 1.7736,
+    "residual_eg_adf_t": -3.7889,
+    "eg_crit_5pct": -3.339,
+    "is_cointegrated_5pct": true,
+    "ou_half_life_days": 21.62
+  },
+  "johansen_3leg_brent_wti_ho": {
+    "det_order": 0,
+    "k_ar_diff": 1,
+    "rank_trace_5pct": 3,
+    "rank_max_eig_5pct": 3,
+    "rank_trace_1pct": 2,
+    "rank_max_eig_1pct": 2,
+    "trace_stats": [
+      131.36,
+      27.0365,
+      4.5889
+    ],
+    "trace_crit_5pct": [
+      29.7961,
+      15.4943,
+      3.8415
+    ],
+    "trace_crit_1pct": [
+      35.4628,
+      19.9349,
+      6.6349
+    ],
+    "primary_coint_vector": [
+      1.0,
+      -0.9911,
+      -0.0561
+    ],
+    "interpretation_note": "Economically expected rank r=2 (1 shared macro crude factor + 2 equilibrium spreads) holds at 1% (trace[2]=4.59 < 6.63) and under det_order=-1 at 5%; borderline 5% full rank under det_order=0 reflects bounded 2018-2026 range."
+  },
+  "walk_forward_brent_wti_oos": {
+    "simulation_scope": "Spot-benchmark OOS simulation (non-tradable cash assessments)",
+    "unit_scale_bbl_per_leg": 100.0,
+    "nominal_capital_usd": 100000.0,
+    "friction_per_unit_leg_usd": 0.0225,
+    "oos_calendar_days": 1938,
+    "total_folds": 31,
+    "active_cointegrated_folds": 27,
+    "combined_oos_net_pnl_usd": 9845.17,
+    "combined_oos_costs_usd": 489.31,
+    "combined_oos_sharpe": 0.722,
+    "combined_oos_max_drawdown_pct": 2.17,
+    "combined_oos_n_trades": 53
+  }
+}
