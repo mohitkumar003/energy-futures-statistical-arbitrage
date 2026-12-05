@@ -180,6 +180,9 @@ def run_causal_backtest(
 
     Signals decided at bar ``t`` execute immediately into bar ``t -> t+1`` returns,
     incurring explicit per-unit commission + slippage on every position or hedge-ratio delta.
+    Signal trading state initializes flat at ``eval_start_idx`` (while historical bars prior
+    to ``eval_start_idx`` remain available for causal parameter warm-up) and any open
+    position is force-flattened on the final bar ``eval_end_idx - 1``.
     Passing ``y_pnl_changes`` / ``x_pnl_changes`` from roll-adjusted series prevents roll
     discontinuities from creating phantom backtest P&L while keeping level cointegration pure.
     """
@@ -193,7 +196,9 @@ def run_causal_backtest(
     if not (0 <= eval_start_idx < end_idx <= n):
         raise ValueError("Invalid eval_start_idx / eval_end_idx bounds.")
 
-    signals = generate_causal_spread_signals(y_lvl, x_lvl, sig_cfg)
+    signals = generate_causal_spread_signals(
+        y_lvl, x_lvl, sig_cfg, trading_start_idx=eval_start_idx
+    )
 
     if y_pnl_changes is None:
         dy = np.concatenate([[0.0], np.diff(y_lvl)])
@@ -298,7 +303,12 @@ def run_walk_forward_backtest(
     x_pnl_changes: FloatArray | None = None,
     gate_by_in_sample_coint: bool = True,
 ) -> WalkForwardResult:
-    """Run expanding-window walk-forward evaluation gating each OOS fold by in-sample EG."""
+    """Run expanding-window walk-forward evaluation gating each OOS fold by in-sample EG.
+
+    Each OOS fold retains trailing pre-fold observations strictly for causal parameter warm-up,
+    starts with flat signal/inventory state at ``train_end``, and force-flattens any open
+    position on the final bar ``test_end - 1`` so fold P&L and costs are self-contained.
+    """
     y_lvl = np.asarray(y_coint_levels, dtype=np.float64)
     x_lvl = np.asarray(x_coint_levels, dtype=np.float64)
     n = y_lvl.size

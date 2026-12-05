@@ -79,12 +79,16 @@ def generate_causal_spread_signals(
     y_series: FloatArray,
     x_series: FloatArray,
     cfg: SignalConfig | None = None,
+    *,
+    trading_start_idx: int = 0,
 ) -> CausalSignalSeries:
     """Compute causal hedge ratios, Z-scores, and entry/exit positions with zero look-ahead.
 
     At bar ``t``, parameters ``(alpha_t, beta_t, mu_t, sigma_t)`` are estimated strictly
-    from ``[start_idx .. t - 1]`` and applied to observation ``t`` to form ``z_scores[t]``
-    and ``target_positions[t]``.
+    from ``[start_idx .. t - 1]`` and applied to observation ``t`` to form ``z_scores[t]``.
+    Trading state initializes flat (``curr_pos = 0``) at ``trading_start_idx`` so historical
+    observations prior to ``trading_start_idx`` warm up parameter estimates without carrying
+    stale pre-boundary positions into an evaluation window.
     """
     config = cfg if cfg is not None else SignalConfig()
     y = np.asarray(y_series, dtype=np.float64)
@@ -98,6 +102,10 @@ def generate_causal_spread_signals(
     if n <= config.min_periods:
         raise ValueError(
             f"Series length {n} must exceed min_periods={config.min_periods}."
+        )
+    if not (0 <= trading_start_idx < n):
+        raise ValueError(
+            f"trading_start_idx ({trading_start_idx}) must satisfy 0 <= trading_start_idx < {n}."
         )
 
     alphas = np.full(n, np.nan, dtype=np.float64)
@@ -129,6 +137,14 @@ def generate_causal_spread_signals(
 
         z_t = (spread_t - mu_u) / sigma_u
         z_scores[t] = z_t
+
+        if t < trading_start_idx:
+            curr_pos = 0
+            active_beta = 0.0
+            hold_bars = 0
+            positions[t] = 0
+            active_betas[t] = 0.0
+            continue
 
         if curr_pos == 0:
             in_stop_zone = config.stop_z is not None and abs(z_t) >= config.stop_z

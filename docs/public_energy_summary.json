@@ -58,10 +58,10 @@
     "oos_calendar_days": 1938,
     "total_folds": 31,
     "active_cointegrated_folds": 27,
-    "combined_oos_net_pnl_usd": 9845.17,
-    "combined_oos_costs_usd": 489.31,
-    "combined_oos_sharpe": 0.722,
-    "combined_oos_max_drawdown_pct": 2.17,
-    "combined_oos_n_trades": 53
+    "combined_oos_net_pnl_usd": 9831.78,
+    "combined_oos_costs_usd": 460.09,
+    "combined_oos_sharpe": 0.729,
+    "combined_oos_max_drawdown_pct": 2.16,
+    "combined_oos_n_trades": 50
   }
 }

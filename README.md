@@ -43,7 +43,7 @@ Implements Johansen (1991, 1995) reduced-rank VECM estimation ($\Delta Y_t = \Pi
 
 ### D. Strictly Causal Signal & Walk-Forward Backtest (`strategy/signals.py`, `backtest/engine.py`)
 - At each bar $t$, `(alpha_t, beta_t, mu_t, sigma_t)` are fitted strictly on `[start .. t-1]` (`rolling` or `expanding`) and applied out-of-sample to bar $t$ to compute `z_scores[t]` and discrete entry/exit/stop targets (`entry_z`, `exit_z`, `stop_z`).
-- Open positions optionally freeze entry `beta_t` to avoid micro-rebalance churn, execute into $t \to t+1$ returns (supporting separate roll-free `pnl_changes`), charge explicit per-unit commission + tick slippage, and are evaluated via expanding walk-forward folds gated by strictly in-sample cointegration tests.
+- Open positions optionally freeze entry `beta_t` to avoid micro-rebalance churn, execute into $t \to t+1$ returns (supporting separate roll-free `pnl_changes`), charge explicit per-unit commission + tick slippage, and are evaluated via expanding walk-forward folds gated by strictly in-sample cointegration tests. Each OOS fold retains trailing pre-fold observations strictly for causal parameter warm-up, initializes signal trading state flat (`curr_pos = 0`) at `train_end`, and force-flattens any open position on the final fold bar `test_end - 1` so fold P&L and exit costs remain self-contained.
 
 ---
 
@@ -124,11 +124,11 @@ From [public_energy_summary.json](docs/public_energy_summary.json) (inner-aligne
 - **Brent vs. WTI (`DCOILBRENTEU` vs `DCOILWTICO`):** $\hat{\beta} = 1.0667$, EG $t = -6.1941$ (5% CV `-3.3390`, cointegrated), OU half-life `3.57` days.
 - **Heating Oil vs. WTI (`DHOILNYH*42` vs `DCOILWTICO`):** $\hat{\beta} = 1.7736$, EG $t = -3.7889$ (5% CV `-3.3390`, cointegrated), OU half-life `21.62` days.
 - **3-Leg Johansen (`det_order=0`, `k_ar_diff=1`):** Trace stats `[131.3600, 27.0365, 4.5889]` vs. 5% CVs `[29.7961, 15.4943, 3.8415]` and 1% CVs `[35.4628, 19.9349, 6.6349]`; primary vector `[1.0, -0.9911, -0.0561]`.
-  - *Economic rank interpretation:* All 3 spot series are individually $I(1)$ (ADF `t = -2.62, -2.51, -2.14` vs 5% CV `-2.86`). With 1 shared crude factor, the economically expected rank is **$r = 2$** (`Brent-WTI` locational spread + `HO-WTI` crack spread), which holds cleanly at **1% (`4.5889 < 6.6349`)** and under `det_order=-1` at 5% (`0.0717 < 4.1296`). At 5% with `det_order=0`, `trace[2] = 4.5889` barely exceeds `3.8415` (`r = 3`, reflecting bounded mean-reverting range behavior over 2018–2026 rather than a 3rd equilibrium spread).
+  - *Economic rank interpretation:* All 3 spot series individually fail to reject a unit root at 5% (ADF `t = -2.62, -2.51, -2.14` vs 5% CV `-2.86`). The hypothesized economic structure of 1 shared crude factor motivates rank **$r = 2$** (`Brent-WTI` locational spread + `HO-WTI` crack spread), which is selected at **1% (`4.5889 < 6.6349`)** and under `det_order=-1` at 5% (`0.0717 < 4.1296`). However, at 5% under the Case III benchmark specification (`det_order=0`), `trace[2] = 4.5889` exceeds `3.8415` (`r = 3`), reflecting sensitivity to deterministic assumptions, significance thresholds, and bounded `2018–2026` range behavior rather than an unambiguous statistical proof of rank 2.
 - **Spot-Benchmark Walk-Forward Simulation (Brent vs. WTI — Non-Tradable Cash Assessments, Not Futures):**
-  - Sizing & assumptions: `100` bbl base leg (`Brent`) vs `-100 * beta` bbl (`WTI`) on `$100,000` nominal capital (`~0.17x` unlevered notional, `1,938` OOS trading days across `31` expanding `63d` folds; `27` active cointegrated folds, `4` skipped flat; friction `$0.0225`/bbl/leg).
-  - OOS Net P&L: **`$9,845.17`** (`+9.85%` cumulative / `~1.23%` annualized on `$100k` nominal capital; `$489.31` costs, `53` trades; fold boundaries force flat, adding conservative turnover).
-  - OOS Annualized Sharpe: **`0.722`** (`mean(daily_ret) / std(daily_ret) * sqrt(252)`, invariant to capital denominator) | Max Drawdown: **`2.17%`**.
+  - Sizing & assumptions: `100` bbl base leg (`Brent`) vs `-100 * beta` bbl (`WTI`) on `$100,000` nominal capital (`~0.17x` unlevered notional, `1,938` OOS trading days across `31` expanding `63d` folds; `27` active cointegrated folds, `4` skipped flat; friction `$0.0225`/bbl/leg). Each fold starts with flat trading state at `train_end` (preserving pre-fold bars only for rolling parameter warm-up) and force-flattens on `test_end - 1`.
+  - OOS Net P&L: **`$9,831.78`** (`+9.83%` cumulative / `~1.23%` annualized on `$100k` nominal capital; `$460.09` costs, `50` trades).
+  - OOS Annualized Sharpe: **`0.729`** (`mean(daily_ret) / std(daily_ret) * sqrt(252)`, invariant to capital denominator) | Max Drawdown: **`2.16%`**.
 
 ![Public Energy Brent vs WTI](docs/figures/public_energy_wti_brent.svg)
 
@@ -136,7 +136,7 @@ From [public_energy_summary.json](docs/public_energy_summary.json) (inner-aligne
 
 ## 6. Limitations & Future Research Directions
 
-- **Spot Benchmarks vs. Futures Execution:** FRED assessments are non-tradable daily spot benchmarks without exchange settlement synchronization, contract rolls, funding/storage carry, or intraday bid-ask depth. Do **not** treat spot OOS Sharpe (`0.722`) as tradable net futures strategy alpha.
+- **Spot Benchmarks vs. Futures Execution:** FRED assessments are non-tradable daily spot benchmarks without exchange settlement synchronization, contract rolls, funding/storage carry, or intraday bid-ask depth. Do **not** treat spot OOS Sharpe (`0.729`) as tradable net futures strategy alpha.
 - **Unverified Historical Exchange Schedules:** `configs/calendars.yaml` and pre-2023 `IFEU.IMPACT` historical symbology remain marked `verified: false` until licensed exchange feeds (`GLBX.MDP3`, `IFEU.IMPACT`) are ingested.
 - **Future Directions:** State-space Kalman filter hedge-ratio tracking, Markov regime-switching spread models to guard against structural breaks (e.g., 2020 negative WTI / refinery supply shocks), and multi-leg Johansen VECM execution simulation across full CME/ICE futures curves.
 

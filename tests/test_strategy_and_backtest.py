@@ -133,3 +133,82 @@ def test_signal_and_backtest_validation_errors() -> None:
         SignalConfig(entry_z=2.0, stop_z=1.5)
     with pytest.raises(ValueError, match="positive"):
         BacktestConfig(initial_capital_usd=0.0)
+
+
+def test_fold_boundary_resets_trading_state_while_preserving_causal_warmup() -> None:
+    rng = np.random.default_rng(7)
+    x = 50.0 + np.linspace(0.0, 2.0, 80) + rng.normal(0.0, 0.05, 80)
+    y = 5.0 + 1.0 * x + rng.normal(0.0, 0.05, 80)
+    # Pre-fold shock at t=66 triggers |z| >= entry_z=2.0 before eval_start_idx=68,
+    # then partially reverts at t=68..69 (|z| < entry_z) and normalizes at t=70.
+    y[66] -= 0.25
+    y[67] -= 0.14
+    y[68] -= 0.12
+    y[69] -= 0.10
+    y[70] += 0.30
+
+    sig_cfg = SignalConfig(
+        window_mode="expanding",
+        lookback_window=60,
+        min_periods=60,
+        entry_z=2.0,
+        exit_z=0.5,
+        stop_z=4.5,
+    )
+    full_sigs = generate_causal_spread_signals(y, x, sig_cfg)
+    assert full_sigs.target_positions[66] == 1
+    assert full_sigs.target_positions[68] == 1
+    assert abs(full_sigs.z_scores[68]) < sig_cfg.entry_z
+
+    # When trading starts at eval_start_idx=68, causal z-scores are preserved from warm-up,
+    # yet stale pre-boundary position must NOT be entered as a fresh OOS trade.
+    reset_sigs = generate_causal_spread_signals(y, x, sig_cfg, trading_start_idx=68)
+    assert reset_sigs.z_scores[68] == pytest.approx(full_sigs.z_scores[68])
+    assert reset_sigs.target_positions[66] == 0
+    assert reset_sigs.target_positions[68] == 0
+
+    bt = run_causal_backtest(
+        y,
+        x,
+        signal_cfg=sig_cfg,
+        backtest_cfg=BacktestConfig(
+            commission_per_unit_leg_usd=0.0025,
+            slippage_per_unit_leg_usd=0.02,
+        ),
+        eval_start_idx=68,
+        eval_end_idx=80,
+    )
+    assert bt.n_trades == 0
+    assert bt.total_costs_usd == pytest.approx(0.0)
+
+
+def test_fold_end_force_flattens_open_trade_with_exit_cost() -> None:
+    rng = np.random.default_rng(11)
+    x = 60.0 + np.linspace(0.0, 1.0, 75) + rng.normal(0.0, 0.04, 75)
+    y = 4.0 + 1.0 * x + rng.normal(0.0, 0.04, 75)
+    # Enter a spread position right inside the evaluation window and keep |z| > exit_z until end
+    y[71] -= 0.22
+    y[72] -= 0.14
+    y[73] -= 0.14
+    y[74] -= 0.14
+
+    sig_cfg = SignalConfig(
+        window_mode="expanding",
+        lookback_window=60,
+        min_periods=60,
+        entry_z=2.0,
+        exit_z=0.5,
+        stop_z=None,
+    )
+    bt = run_causal_backtest(
+        y,
+        x,
+        signal_cfg=sig_cfg,
+        backtest_cfg=BacktestConfig(spread_unit_scale=100.0),
+        eval_start_idx=70,
+        eval_end_idx=75,
+    )
+    assert bt.n_trades == 1
+    assert bt.trades[0].entry_bar == 71
+    assert bt.trades[0].exit_bar == 74  # force-flattened on final bar eval_end_idx - 1
+    assert bt.bar_costs_usd[-1] > 0.0
